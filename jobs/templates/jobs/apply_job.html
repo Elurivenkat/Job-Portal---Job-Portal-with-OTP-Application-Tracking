@@ -1,0 +1,46 @@
+from django.core.mail import send_mail
+from django.conf import settings
+
+@login_required
+def apply_job(request, id):
+    job = get_object_or_404(Job, id=id)
+
+    if request.user.user_type != 'seeker':
+        messages.error(request, "Only job seekers can apply.")
+        return redirect('job_list')
+
+    resume = Resume.objects.filter(user=request.user).first()
+    if not resume:
+        messages.error(request, "Please upload your resume first.")
+        return redirect('upload_resume')
+
+    application, created = Application.objects.get_or_create(
+        job=job,
+        applicant=request.user,
+        defaults={'resume': resume}
+    )
+
+    if created:
+        # Email to applicant
+        send_mail(
+            'Application Submitted - JobHub',
+            f'Dear {request.user.first_name or request.user.username},\n\nYour application for "{job.title}" at {job.company.first_name} has been submitted.\n\nWe wish you the best!\n\nJobHub Team',
+            settings.DEFAULT_FROM_EMAIL,
+            [request.user.email],
+        )
+
+        # Email to company
+        company_email = job.company.email
+        if company_email:
+            send_mail(
+                'New Job Application',
+                f'Hello {job.company.first_name},\n\n{request.user.first_name or request.user.username} ({request.user.email}) has applied for "{job.title}".\n\nResume link: http://127.0.0.1:8000{resume.file.url}\n\nJobHub Team',
+                settings.DEFAULT_FROM_EMAIL,
+                [company_email],
+            )
+
+        messages.success(request, "Applied successfully! Confirmation emails sent.")
+    else:
+        messages.info(request, "You have already applied.")
+
+    return redirect('job_list')m
